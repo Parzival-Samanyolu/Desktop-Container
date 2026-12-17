@@ -1,0 +1,75 @@
+name: Release
+
+# Push a tag like v0.1.0, or run this workflow from the Actions tab.
+# Release notes come from .github/release-notes/<tag>.md when that file exists.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag to create, e.g. v0.1.0"
+        required: true
+      prerelease:
+        description: "Mark as a pre-release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Select the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+
+      - name: Test ContainersKit
+        run: swift test --package-path ContainersKit
+
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild -project Containers.xcodeproj -scheme Containers -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- MARKETING_VERSION="${{ steps.version.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" build \
+            2>&1 | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release/Containers.app
+
+      - name: Package app
+        run: |
+          codesign --force --deep --sign - build/Build/Products/Release/Containers.app
+          ditto -c -k --keepParent build/Build/Products/Release/Containers.app Containers.zip
+          shasum -a 256 Containers.zip | tee Containers.zip.sha256
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          NOTES=".github/release-notes/$TAG.md"
+          [ -f "$NOTES" ] || { echo "Containers ${{ steps.version.outputs.version }}" > "$NOTES"; }
+          printf '\nSHA-256 of Containers.zip: `%s`\n' "$(cut -d' ' -f1 Containers.zip.sha256)" >> "$NOTES"
+          FLAGS=()
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            [ "${{ inputs.prerelease }}" = "true" ] && FLAGS+=(--prerelease)
+          elif [[ "$TAG" == v0.* ]]; then
+            FLAGS+=(--prerelease)
+          fi
+          gh release create "$TAG" Containers.zip \
+            --title "Containers ${{ steps.version.outputs.version }}" \
+            --notes-file "$NOTES" \
+            --target "$GITHUB_SHA" \
+            "${FLAGS[@]}"
