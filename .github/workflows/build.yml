@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          swift --version
+
+      - name: Test ContainersKit
+        run: swift test --package-path ContainersKit
+
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Containers.xcodeproj \
+            -scheme Containers \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- \
+            build 2>&1 | tee build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release/Containers.app
+
+      - name: Package app
+        run: |
+          codesign --force --deep --sign - build/Build/Products/Release/Containers.app
+          ditto -c -k --keepParent build/Build/Products/Release/Containers.app Containers.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Containers-${{ github.sha }}
+          path: Containers.zip
+          retention-days: 14
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
