@@ -11,6 +11,8 @@ public enum CLIError: Error, LocalizedError, Equatable, Sendable {
     case decoding(arguments: [String], message: String)
     /// The engine (`container-apiserver`) is not running.
     case engineNotRunning
+    /// The program didn't finish in time and was stopped.
+    case timedOut(arguments: [String], seconds: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -24,6 +26,8 @@ public enum CLIError: Error, LocalizedError, Equatable, Sendable {
             "Unexpected output from the container tool: \(message)"
         case .engineNotRunning:
             "The container engine is not running."
+        case .timedOut(let arguments, let seconds):
+            "“container \(arguments.prefix(2).joined(separator: " "))” didn’t finish within \(seconds) seconds."
         }
     }
 

@@ -63,6 +63,9 @@ final class AppModel {
     private(set) var files: FileService?
     private var pollTask: Task<Void, Never>?
     private var isRefreshing = false
+    /// Set when a refresh is asked for while one is running, so it runs again afterwards
+    /// instead of being dropped.
+    private var refreshRequested = false
     private var bootstrapped = false
 
     var isEngineRunning: Bool { engineStatus?.isRunning == true }
@@ -133,10 +136,21 @@ final class AppModel {
     // MARK: Refresh
 
     func refresh() async {
-        if cliState == .missing && !DemoMode.isEnabled { locateCLI() }
-        guard let engine, !isRefreshing else { return }
+        if isRefreshing {
+            refreshRequested = true
+            return
+        }
         isRefreshing = true
         defer { isRefreshing = false }
+        repeat {
+            refreshRequested = false
+            await refreshOnce()
+        } while refreshRequested
+    }
+
+    private func refreshOnce() async {
+        if cliState == .missing && !DemoMode.isEnabled { locateCLI() }
+        guard let engine else { return }
 
         let status: EngineStatus
         do {
@@ -190,16 +204,19 @@ final class AppModel {
             lastError = AppError(title: failureTitle, message: CLIError.notInstalled.localizedDescription)
             return false
         }
-        defer { refreshSoon() }
+        let succeeded: Bool
         do {
             try await action(engine)
-            return true
+            succeeded = true
         } catch is CancellationError {
-            return false
+            succeeded = false
         } catch {
             show(error, title: failureTitle)
-            return false
+            succeeded = false
         }
+        // Show the result right away rather than at the next poll.
+        await refresh()
+        return succeeded
     }
 
     func show(_ error: Error, title: String) {

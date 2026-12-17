@@ -11,7 +11,7 @@ public struct ContainerEngine: Sendable {
     // MARK: System
 
     public func status() async throws -> EngineStatus {
-        let result = try await cli.runUnchecked(["system", "status", "--format", "json"])
+        let result = try await cli.runUnchecked(["system", "status", "--format", "json"], timeout: .seconds(15))
         // `system status` exits with 1 when the engine is down but still prints JSON.
         if let info = try? ContainerCLI.decode(SystemInfo.self, from: result.stdout, arguments: []) {
             switch info.status {
@@ -36,11 +36,12 @@ public struct ContainerEngine: Sendable {
     public func startEngine(installKernel: Bool = true) async throws {
         var arguments = ["system", "start"]
         arguments.append(installKernel ? "--enable-kernel-install" : "--disable-kernel-install")
-        try await cli.run(arguments)
+        // The first start downloads a kernel, which can take a while.
+        try await cli.run(arguments, timeout: .seconds(600))
     }
 
     public func stopEngine() async throws {
-        try await cli.run(["system", "stop"])
+        try await cli.run(["system", "stop"], timeout: .seconds(120))
     }
 
     public func diskUsage() async throws -> DiskUsage {
@@ -63,7 +64,8 @@ public struct ContainerEngine: Sendable {
     /// Creates and starts a container in the background. Returns its ID.
     @discardableResult
     public func run(_ configuration: RunConfiguration) async throws -> String {
-        let output = try await cli.run(configuration.arguments())
+        // `run` pulls the image first when it's missing.
+        let output = try await cli.run(configuration.arguments(), timeout: .seconds(900))
         let id = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return id.split(separator: "\n").last.map(String.init) ?? id
     }

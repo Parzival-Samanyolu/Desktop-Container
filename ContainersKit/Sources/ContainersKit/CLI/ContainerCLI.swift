@@ -37,8 +37,8 @@ public struct ContainerCLI: Sendable {
 
     /// Runs a command and returns its stdout. Throws `CLIError.failed` on a nonzero exit.
     @discardableResult
-    public func run(_ arguments: [String], stdin: Data? = nil) async throws -> Data {
-        let result = try await runner.run(executableURL, arguments: arguments, stdin: stdin)
+    public func run(_ arguments: [String], stdin: Data? = nil, timeout: Duration? = .seconds(60)) async throws -> Data {
+        let result = try await runner.run(executableURL, arguments: arguments, stdin: stdin, timeout: timeout)
         guard result.exitCode == 0 else {
             throw Self.failure(arguments, result)
         }
@@ -46,8 +46,8 @@ public struct ContainerCLI: Sendable {
     }
 
     /// Runs a command and returns the raw result, whatever the exit code.
-    public func runUnchecked(_ arguments: [String]) async throws -> CommandResult {
-        try await runner.run(executableURL, arguments: arguments, stdin: nil)
+    public func runUnchecked(_ arguments: [String], timeout: Duration? = .seconds(60)) async throws -> CommandResult {
+        try await runner.run(executableURL, arguments: arguments, stdin: nil, timeout: timeout)
     }
 
     /// Runs a command and decodes its stdout as JSON.

@@ -21,19 +21,37 @@ public protocol CommandRunning: Sendable {
     /// Runs a program to completion and captures its output. Never throws for a nonzero exit code.
     func run(_ executable: URL, arguments: [String], stdin: Data?) async throws -> CommandResult
 
+    /// Like `run(_:arguments:stdin:)`, but stops the program and throws `CLIError.timedOut`
+    /// if it runs longer than `timeout`.
+    func run(_ executable: URL, arguments: [String], stdin: Data?, timeout: Duration?) async throws -> CommandResult
+
     /// Runs a program and yields its stdout and stderr line by line as they arrive.
     /// The stream finishes when the program exits; it throws `CLIError.failed` on a nonzero exit.
     /// Cancelling the consuming task terminates the program.
     func lines(_ executable: URL, arguments: [String]) -> AsyncThrowingStream<String, Error>
 }
 
+extension CommandRunning {
+    public func run(_ executable: URL, arguments: [String], stdin: Data?, timeout: Duration?) async throws -> CommandResult {
+        try await run(executable, arguments: arguments, stdin: stdin)
+    }
+}
+
 /// `CommandRunning` backed by Foundation's `Process`.
 public struct ProcessRunner: CommandRunning {
     /// Extra environment merged over the current process environment.
     public var environment: [String: String]
+    /// The longest a command may run when the caller gives no timeout.
+    public var defaultTimeout: Duration
 
-    public init(environment: [String: String] = [:]) {
+    /// How long to keep reading output after the program exits. A program can hand its
+    /// output pipe to a helper that outlives it, so the pipe may never close; the result
+    /// must not wait for that.
+    static let drainGrace: Duration = .milliseconds(250)
+
+    public init(environment: [String: String] = [:], defaultTimeout: Duration = .seconds(60)) {
         self.environment = environment
+        self.defaultTimeout = defaultTimeout
     }
 
     private func makeProcess(_ executable: URL, _ arguments: [String]) -> Process {
@@ -53,41 +71,70 @@ public struct ProcessRunner: CommandRunning {
     }
 
     public func run(_ executable: URL, arguments: [String], stdin: Data?) async throws -> CommandResult {
+        try await run(executable, arguments: arguments, stdin: stdin, timeout: defaultTimeout)
+    }
+
+    public func run(_ executable: URL, arguments: [String], stdin: Data?, timeout: Duration?) async throws -> CommandResult {
         let box = ProcessBox(makeProcess(executable, arguments))
+        let collector = OutputCollector()
         let outPipe = Pipe()
         let errPipe = Pipe()
         box.process.standardOutput = outPipe
         box.process.standardError = errPipe
         let inPipe: Pipe? = stdin == nil ? nil : Pipe()
-        if let inPipe {
-            box.process.standardInput = inPipe
-        } else {
-            box.process.standardInput = FileHandle.nullDevice
+        box.process.standardInput = inPipe ?? FileHandle.nullDevice
+
+        outPipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil }
+            collector.append(data, stream: .stdout)
+        }
+        errPipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil }
+            collector.append(data, stream: .stderr)
+        }
+        box.process.terminationHandler = { process in
+            collector.exited(process.terminationStatus)
+            // Don't wait for the pipes to close: a helper the program started may hold them.
+            DispatchQueue.global().asyncAfter(deadline: .now() + Self.seconds(Self.drainGrace)) {
+                outPipe.fileHandleForReading.readabilityHandler = nil
+                errPipe.fileHandleForReading.readabilityHandler = nil
+                collector.finish()
+            }
         }
 
         return try await withTaskCancellationHandler {
-            do {
-                try box.process.run()
-            } catch {
-                throw CLIError.launchFailed(executable: executable.path, underlying: error.localizedDescription)
-            }
-            if let inPipe, let stdin {
-                let handle = inPipe.fileHandleForWriting
-                DispatchQueue.global(qos: .userInitiated).async {
-                    try? handle.write(contentsOf: stdin)
-                    try? handle.close()
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CommandResult, Error>) in
+                collector.onComplete(continuation)
+                do {
+                    try box.process.run()
+                } catch {
+                    collector.fail(CLIError.launchFailed(executable: executable.path, underlying: error.localizedDescription))
+                    return
+                }
+                if let inPipe, let stdin {
+                    let handle = inPipe.fileHandleForWriting
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        try? handle.write(contentsOf: stdin)
+                        try? handle.close()
+                    }
+                }
+                if let timeout {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + Self.seconds(timeout)) {
+                        if collector.fail(CLIError.timedOut(arguments: arguments, seconds: Int(timeout.components.seconds))) {
+                            box.terminate()
+                        }
+                    }
                 }
             }
-            // Read both pipes concurrently so a full stderr buffer can't deadlock stdout.
-            async let out = Self.readToEnd(outPipe.fileHandleForReading)
-            async let err = Self.readToEnd(errPipe.fileHandleForReading)
-            let (stdoutData, stderrData) = await (out, err)
-            let status = await Self.waitForExit(box)
-            try Task.checkCancellation()
-            return CommandResult(exitCode: status, stdout: stdoutData, stderr: stderrData)
         } onCancel: {
-            box.terminate()
+            if collector.fail(CancellationError()) { box.terminate() }
         }
+    }
+
+    static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 
     public func lines(_ executable: URL, arguments: [String]) -> AsyncThrowingStream<String, Error> {
@@ -110,17 +157,18 @@ public struct ProcessRunner: CommandRunning {
                 }
             }
             box.process.terminationHandler = { process in
-                pipe.fileHandleForReading.readabilityHandler = nil
-                // Drain anything still buffered.
-                let rest = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
-                for line in splitter.append(rest) { continuation.yield(line) }
-                if let last = splitter.flush() { continuation.yield(last) }
                 let status = process.terminationStatus
-                if status == 0 || box.wasTerminatedByUs {
-                    continuation.finish()
-                } else {
-                    continuation.finish(throwing: CLIError.failed(
-                        arguments: arguments, exitCode: status, message: splitter.lastLines.joined(separator: "\n")))
+                // Give buffered output a moment to arrive, but don't wait for the pipe to
+                // close: a helper the program started may keep it open.
+                DispatchQueue.global().asyncAfter(deadline: .now() + Self.seconds(Self.drainGrace)) {
+                    pipe.fileHandleForReading.readabilityHandler = nil
+                    if let last = splitter.flush() { continuation.yield(last) }
+                    if status == 0 || box.wasTerminatedByUs {
+                        continuation.finish()
+                    } else {
+                        continuation.finish(throwing: CLIError.failed(
+                            arguments: arguments, exitCode: status, message: splitter.lastLines.joined(separator: "\n")))
+                    }
                 }
             }
             continuation.onTermination = { _ in box.terminate() }
@@ -129,24 +177,6 @@ public struct ProcessRunner: CommandRunning {
             } catch {
                 continuation.finish(throwing: CLIError.launchFailed(
                     executable: executable.path, underlying: error.localizedDescription))
-            }
-        }
-    }
-
-    private static func readToEnd(_ handle: FileHandle) async -> Data {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let data = (try? handle.readToEnd()) ?? Data()
-                continuation.resume(returning: data)
-            }
-        }
-    }
-
-    private static func waitForExit(_ box: ProcessBox) async -> Int32 {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                box.process.waitUntilExit()
-                continuation.resume(returning: box.process.terminationStatus)
             }
         }
     }
@@ -211,5 +241,75 @@ final class LineSplitter: @unchecked Sendable {
     private func remember(_ lines: [String]) {
         recent.append(contentsOf: lines)
         if recent.count > 5 { recent.removeFirst(recent.count - 5) }
+    }
+}
+
+/// Collects a process's output and completes exactly once: with the result after the
+/// program exits (plus a short drain), or with an error on timeout, cancellation or launch failure.
+final class OutputCollector: @unchecked Sendable {
+    enum Stream { case stdout, stderr }
+
+    private let lock = NSLock()
+    private var stdout = Data()
+    private var stderr = Data()
+    private var exitCode: Int32?
+    private var continuation: CheckedContinuation<CommandResult, Error>?
+    private var pendingError: Error?
+    private var finished = false
+    private var completed = false
+
+    func onComplete(_ continuation: CheckedContinuation<CommandResult, Error>) {
+        lock.lock()
+        if completed {
+            lock.unlock()
+            continuation.resume(throwing: pendingError ?? CancellationError())
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+        resumeIfReady()
+    }
+
+    func append(_ data: Data, stream: Stream) {
+        guard !data.isEmpty else { return }
+        lock.withLock {
+            switch stream {
+            case .stdout: stdout.append(data)
+            case .stderr: stderr.append(data)
+            }
+        }
+    }
+
+    func exited(_ status: Int32) {
+        lock.withLock { exitCode = status }
+    }
+
+    func finish() {
+        lock.withLock { finished = true }
+        resumeIfReady()
+    }
+
+    /// Completes with an error. Returns `false` if the result was already delivered.
+    @discardableResult
+    func fail(_ error: Error) -> Bool {
+        lock.lock()
+        guard !completed else { lock.unlock(); return false }
+        completed = true
+        pendingError = error
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(throwing: error)
+        return true
+    }
+
+    private func resumeIfReady() {
+        lock.lock()
+        guard !completed, finished, let exitCode, let continuation else { lock.unlock(); return }
+        completed = true
+        self.continuation = nil
+        let result = CommandResult(exitCode: exitCode, stdout: stdout, stderr: stderr)
+        lock.unlock()
+        continuation.resume(returning: result)
     }
 }

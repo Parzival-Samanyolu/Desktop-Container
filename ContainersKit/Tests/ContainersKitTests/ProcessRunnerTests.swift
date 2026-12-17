@@ -57,3 +57,59 @@ import Testing
         }
     }
 }
+
+@Suite struct ProcessRunnerExitTests {
+    let sh = URL(fileURLWithPath: "/bin/sh")
+
+    // The next two tests need macOS: on Linux, Foundation's Process only reports the exit
+    // once the output pipe closes, so they can't pass there whatever the runner does.
+    #if os(macOS)
+    /// A command can hand its output pipe to a helper that outlives it (as `container run`
+    /// can). The result must come when the command exits, not when the pipe closes.
+    @Test func returnsWhenTheProgramExitsEvenIfAChildHoldsThePipe() async throws {
+        let start = Date()
+        let result = try await ProcessRunner().run(sh, arguments: ["-c", "echo hi; sleep 8 &"], stdin: nil)
+        #expect(Date().timeIntervalSince(start) < 2)
+        #expect(result.stdoutString == "hi\n")
+        #expect(result.exitCode == 0)
+    }
+
+    @Test func streamFinishesWhenTheProgramExitsEvenIfAChildHoldsThePipe() async throws {
+        let start = Date()
+        var lines: [String] = []
+        for try await line in ProcessRunner().lines(sh, arguments: ["-c", "echo one; echo two; sleep 8 &"]) {
+            lines.append(line)
+        }
+        #expect(Date().timeIntervalSince(start) < 2)
+        #expect(lines == ["one", "two"])
+    }
+    #endif
+
+    @Test func timesOut() async throws {
+        let start = Date()
+        await #expect(throws: CLIError.timedOut(arguments: ["-c", "sleep 10"], seconds: 1)) {
+            _ = try await ProcessRunner().run(self.sh, arguments: ["-c", "sleep 10"], stdin: nil, timeout: .seconds(1))
+        }
+        #expect(Date().timeIntervalSince(start) < 3)
+    }
+
+    @Test func cancellationStopsTheProgram() async throws {
+        let start = Date()
+        let task = Task { try await ProcessRunner().run(sh, arguments: ["-c", "sleep 10"], stdin: nil) }
+        try await Task.sleep(for: .milliseconds(200))
+        task.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        #expect(Date().timeIntervalSince(start) < 3)
+    }
+
+    @Test func manyConcurrentRuns() async throws {
+        try await withThrowingTaskGroup(of: String.self) { group in
+            for index in 0..<40 {
+                group.addTask { try await ProcessRunner().run(sh, arguments: ["-c", "echo \(index)"], stdin: nil).stdoutString }
+            }
+            var count = 0
+            for try await _ in group { count += 1 }
+            #expect(count == 40)
+        }
+    }
+}

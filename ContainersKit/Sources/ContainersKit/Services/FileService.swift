@@ -99,14 +99,14 @@ public struct FileService: Sendable {
     /// Copies a file or folder out of the container into a folder on the Mac.
     public func download(_ location: FileLocation, path: String, to localDirectory: URL) async throws {
         let source = "\(location.containerID):\(Self.join(location.root, path))"
-        try await cli.run(["copy", source, localDirectory.path])
+        try await cli.run(["copy", source, localDirectory.path], timeout: .seconds(1800))
     }
 
     /// Copies a file or folder from the Mac into a directory in the container.
     public func upload(_ localItem: URL, to location: FileLocation, directory: String) async throws {
         let target = Self.join(location.root, directory)
         let destination = "\(location.containerID):\(target.hasSuffix("/") ? target : target + "/")"
-        try await cli.run(["copy", localItem.path, destination])
+        try await cli.run(["copy", localItem.path, destination], timeout: .seconds(1800))
     }
 
     public func delete(_ location: FileLocation, paths: [String]) async throws {
