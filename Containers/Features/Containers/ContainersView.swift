@@ -73,7 +73,7 @@ struct ContainersView: View {
             .width(min: 120, ideal: 200)
             TableColumn("Status", value: \.state) { container in
                 if container.state.isRunning, let started = container.startedDate {
-                    Text("Up \(Text(started, style: .relative))")
+                    Text(Self.uptime(since: started))
                 } else {
                     Text(container.state.label)
                         .foregroundStyle(.secondary)
@@ -83,7 +83,7 @@ struct ContainersView: View {
             TableColumn("Ports") { container in
                 PortLinks(ports: container.ports)
             }
-            .width(min: 80, ideal: 140)
+            .width(min: 110, ideal: 150)
             TableColumn("IP Address") { container in
                 Text(container.ipAddresses.joined(separator: ", "))
                     .monospacedDigit()
@@ -169,6 +169,17 @@ struct ContainersView: View {
         ToolbarItem {
             Toggle("Show Stopped", systemImage: "eye", isOn: $showStopped)
                 .help(showStopped ? "Hide stopped containers" : "Show stopped containers")
+        }
+    }
+
+    /// `Up 3 hours`, rounded to the largest unit, like `docker ps`.
+    static func uptime(since date: Date, now: Date = Date()) -> String {
+        let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
+        switch minutes {
+        case ..<1: return String(localized: "Up less than a minute")
+        case ..<60: return String(localized: "Up \(minutes) min")
+        case ..<(60 * 24): return String(localized: "Up \(minutes / 60) hr")
+        default: return String(localized: "Up \(minutes / (60 * 24)) days")
         }
     }
 
@@ -263,6 +274,7 @@ struct PortLinks: View {
             ForEach(ports, id: \.self) { port in
                 if let url = port.browserURL {
                     Link(port.displayString, destination: url)
+                        .fixedSize()
                         .help(url.absoluteString)
                 } else {
                     Text(port.displayString)
