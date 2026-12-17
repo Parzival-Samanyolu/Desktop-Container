@@ -1,8 +1,7 @@
 name: Build
 
+# Runs only when started from the Actions tab.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:

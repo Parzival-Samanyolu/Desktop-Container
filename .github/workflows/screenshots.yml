@@ -1,9 +1,8 @@
 name: Screenshots
 
+# Runs only when started from the Actions tab.
 on:
   workflow_dispatch:
-  push:
-    branches: ["claude/**"]
 
 permissions:
   contents: read
