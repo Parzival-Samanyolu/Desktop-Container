@@ -51,6 +51,11 @@ struct ImagesView: View {
                 Text("You can pull the image again later.")
             }
         }
+        .onAppear {
+            if DemoMode.isEnabled, let id = DemoMode.openContainer, path.isEmpty, DemoMode.section == "images" {
+                path = [id]
+            }
+        }
     }
 
     private var table: some View {

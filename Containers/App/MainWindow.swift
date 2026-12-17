@@ -38,7 +38,12 @@ struct MainWindow: View {
         @Bindable var model = model
         content
             .frame(minWidth: 820, minHeight: 520)
-            .onAppear { model.mainWindowVisible = true }
+            .onAppear {
+                model.mainWindowVisible = true
+                if DemoMode.isEnabled, let section = DemoMode.section, let item = SidebarItem(rawValue: section) {
+                    selection = item
+                }
+            }
             .onDisappear { model.mainWindowVisible = false }
             .alert(
                 model.lastError?.title ?? "",

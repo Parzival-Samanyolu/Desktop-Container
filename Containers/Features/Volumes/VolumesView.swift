@@ -66,6 +66,11 @@ struct VolumesView: View {
                 Text("All data in the volume is erased. This can’t be undone.")
             }
         }
+        .onAppear {
+            if DemoMode.isEnabled, let id = DemoMode.openContainer, path.isEmpty, DemoMode.section == "volumes" {
+                path = [id]
+            }
+        }
     }
 
     private var table: some View {

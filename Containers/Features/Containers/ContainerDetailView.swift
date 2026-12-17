@@ -18,7 +18,7 @@ struct ContainerDetailView: View {
     let containerID: String
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var tab: Tab = .overview
+    @State private var tab: Tab = DemoMode.tab.flatMap(Tab.init(rawValue:)) ?? .overview
     @State private var confirmDelete = false
 
     var body: some View {

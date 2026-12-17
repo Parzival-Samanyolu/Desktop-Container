@@ -48,6 +48,11 @@ struct ContainersView: View {
                 Text("Running containers are stopped first. This can’t be undone.")
             }
         }
+        .onAppear {
+            if DemoMode.isEnabled, let id = DemoMode.openContainer, path.isEmpty, DemoMode.section == "containers" {
+                path = [id]
+            }
+        }
     }
 
     private var table: some View {

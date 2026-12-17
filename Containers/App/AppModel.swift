@@ -82,6 +82,18 @@ final class AppModel {
     }
 
     func locateCLI() {
+        if DemoMode.isEnabled {
+            if DemoMode.cliMissing {
+                cliState = .missing
+                return
+            }
+            let url = URL(fileURLWithPath: "/usr/local/bin/container")
+            let cli = ContainerCLI(executableURL: url, runner: DemoRunner())
+            engine = ContainerEngine(cli: cli)
+            files = FileService(cli: cli)
+            cliState = .found(url)
+            return
+        }
         let custom = UserDefaults.standard.string(forKey: Preferences.cliPath)
         if let url = ContainerCLI.locate(customPath: custom) {
             if case .found(let current) = cliState, current == url { return }
@@ -117,7 +129,7 @@ final class AppModel {
     // MARK: Refresh
 
     func refresh() async {
-        if cliState == .missing { locateCLI() }
+        if cliState == .missing && !DemoMode.isEnabled { locateCLI() }
         guard let engine, !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
