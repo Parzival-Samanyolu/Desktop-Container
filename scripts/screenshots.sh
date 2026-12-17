@@ -11,19 +11,26 @@ swiftc -O "$(dirname "$0")/window-id.swift" -o "$WINDOW_ID_TOOL"
 
 shot() {
   local name="$1"; shift
-  "$BIN" -demo -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO "$@" &
-  local pid=$!
-  sleep 7
-  osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$pid"') to true' >/dev/null 2>&1 || true
-  sleep 1
-  if wid="$("$WINDOW_ID_TOOL" Containers)"; then
-    screencapture -x -l "$wid" "$OUT/$name.png"
+  # Launch through LaunchServices so the app activates like a normal launch.
+  open -n -a "$APP" --args -demo -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO "$@"
+  local wid=""
+  for _ in $(seq 1 30); do
+    sleep 1
+    if wid="$("$WINDOW_ID_TOOL" Containers)"; then break; fi
+    wid=""
+  done
+  sleep 3  # let the demo data load and animations settle
+  wid="$("$WINDOW_ID_TOOL" Containers || true)"
+  if [ -n "$wid" ]; then
+    screencapture -x -o -l "$wid" "$OUT/$name.png"
   else
     echo "No window found for $name; capturing the screen"
     screencapture -x "$OUT/$name.png"
   fi
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
+  osascript -e 'quit app "Containers"' >/dev/null 2>&1 || true
+  sleep 2
+  pkill -x Containers 2>/dev/null || true
+  sleep 1
   echo "captured $name"
 }
 
