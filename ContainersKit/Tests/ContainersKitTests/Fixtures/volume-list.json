@@ -1,0 +1,2 @@
+[{"configuration":{"creationDate":"2026-12-02T10:00:00Z","driver":"local","format":"ext4","labels":{},"name":"site","options":{},"sizeInBytes":549755813888,"source":"/Users/me/Library/Application Support/com.apple.container/volumes/site/volume.img"},"id":"site"},
+{"configuration":{"createdAt":"2026-12-03T10:00:00Z","driver":"local","format":"ext4","labels":{"com.apple.container.resource.anonymous":""},"name":"3f2a","options":{},"source":"/x/volume.img"},"id":"3f2a"}]

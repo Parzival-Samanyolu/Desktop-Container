@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4FA3FF"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E8F0FF"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#DCE8FF"/>
+      <stop offset="1" stop-color="#B9CDF5"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#A9C1F2"/>
+      <stop offset="1" stop-color="#8AA8E6"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#0B1E5B" flood-opacity="0.45"/>
+    </filter>
+    <filter id="iconShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle on the macOS icon grid: 824pt body in a 1024 canvas -->
+  <g filter="url(#iconShadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#gloss)"/>
+    <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="3"/>
+  </g>
+
+  <!-- Two isometric containers, one stacked on the other -->
+  <g filter="url(#shadow)">
+    <!-- lower box -->
+    <g transform="translate(512 600)">
+      <polygon points="0,-130 225,-30 0,70 -225,-30" fill="url(#top)"/>
+      <polygon points="-225,-30 0,70 0,250 -225,150" fill="url(#left)"/>
+      <polygon points="225,-30 0,70 0,250 225,150" fill="url(#right)"/>
+      <!-- ribs -->
+      <g stroke="#7F9BD8" stroke-opacity="0.55" stroke-width="10" stroke-linecap="round">
+        <line x1="-170" y1="0" x2="-170" y2="150"/>
+        <line x1="-112" y1="26" x2="-112" y2="176"/>
+        <line x1="-56" y1="51" x2="-56" y2="201"/>
+        <line x1="56" y1="51" x2="56" y2="201"/>
+        <line x1="112" y1="26" x2="112" y2="176"/>
+        <line x1="170" y1="0" x2="170" y2="150"/>
+      </g>
+    </g>
+    <!-- upper box -->
+    <g transform="translate(512 395)">
+      <polygon points="0,-120 200,-31 0,58 -200,-31" fill="url(#top)"/>
+      <polygon points="-200,-31 0,58 0,190 -200,101" fill="url(#left)"/>
+      <polygon points="200,-31 0,58 0,190 200,101" fill="url(#right)"/>
+      <g stroke="#7F9BD8" stroke-opacity="0.55" stroke-width="9" stroke-linecap="round">
+        <line x1="-150" y1="-3" x2="-150" y2="110"/>
+        <line x1="-100" y1="20" x2="-100" y2="133"/>
+        <line x1="-50" y1="42" x2="-50" y2="155"/>
+        <line x1="50" y1="42" x2="50" y2="155"/>
+        <line x1="100" y1="20" x2="100" y2="133"/>
+        <line x1="150" y1="-3" x2="150" y2="110"/>
+      </g>
+    </g>
+  </g>
+</svg>
