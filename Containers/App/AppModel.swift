@@ -1,3 +1,4 @@
+import AppKit
 import ContainersKit
 import Foundation
 import Observation
@@ -54,6 +55,9 @@ final class AppModel {
     var mainWindowVisible = false {
         didSet { if mainWindowVisible && !oldValue { refreshSoon() } }
     }
+
+    /// Set by the menu bar label; opens the main window from outside SwiftUI views.
+    @ObservationIgnored var openMainWindowAction: (() -> Void)?
 
     private(set) var engine: ContainerEngine?
     private(set) var files: FileService?
@@ -217,6 +221,12 @@ final class AppModel {
         defer { engineTransition = nil }
         await perform(String(localized: "Couldn’t Stop the Engine")) { try await $0.stopEngine() }
         await refresh()
+    }
+
+    func showMainWindowIfNeeded() {
+        let hasMainWindow = NSApp.windows.contains { $0.isVisible && $0.canBecomeMain }
+        if !hasMainWindow { openMainWindowAction?() }
+        NSApp.activate()
     }
 
     // MARK: Lookups

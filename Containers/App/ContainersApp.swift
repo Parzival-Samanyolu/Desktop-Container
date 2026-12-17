@@ -22,8 +22,8 @@ struct ContainersApp: App {
             MenuBarView()
                 .environment(model)
         } label: {
-            Image(systemName: model.isEngineRunning ? "shippingbox.fill" : "shippingbox")
-                .accessibilityLabel("Containers")
+            MenuBarLabel()
+                .environment(model)
         }
         .menuBarExtraStyle(.window)
 
@@ -31,6 +31,21 @@ struct ContainersApp: App {
             SettingsView()
                 .environment(model)
         }
+    }
+}
+
+/// The menu bar icon. It renders at launch, so it also hands SwiftUI's window-opening
+/// action to the app model for use outside views.
+private struct MenuBarLabel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(systemName: model.isEngineRunning ? "shippingbox.fill" : "shippingbox")
+            .accessibilityLabel("Containers")
+            .onAppear {
+                model.openMainWindowAction = { openWindow(id: WindowID.main) }
+            }
     }
 }
 
@@ -52,11 +67,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppModel.shared.bootstrap()
             DemoMode.scheduleSnapshotIfRequested()
         }
+        // SwiftUI doesn't always present the main window at launch when the app also has a
+        // menu bar extra. Open it if nothing is showing.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(800))
+            AppModel.shared.showMainWindowIfNeeded()
+        }
     }
 
     /// Clicking the Dock icon with no window open brings the main window back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        true
+        if !flag {
+            MainActor.assumeIsolated { AppModel.shared.showMainWindowIfNeeded() }
+        }
+        return true
     }
 
     /// Closing the window leaves the app running in the menu bar. Containers keep running
