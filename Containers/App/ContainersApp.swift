@@ -53,13 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Closing the window leaves the app running in the menu bar. Containers keep running
-    /// either way: they belong to the engine, not to this app.
     /// Clicking the Dock icon with no window open brings the main window back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         true
     }
 
+    /// Closing the window leaves the app running in the menu bar. Containers keep running
+    /// either way: they belong to the engine, not to this app.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }

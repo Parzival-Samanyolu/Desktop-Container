@@ -2,7 +2,7 @@
 # Launches Containers in demo mode and captures each screen.
 # Usage: scripts/screenshots.sh path/to/Containers.app output-folder
 set -euo pipefail
-APP="$1"
+APP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 OUT="$2"
 mkdir -p "$OUT"
 BIN="$APP/Contents/MacOS/Containers"
