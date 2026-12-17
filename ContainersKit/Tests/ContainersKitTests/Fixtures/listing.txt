@@ -1,0 +1,4 @@
+4096|1765900000|drwxr-xr-x|directory|1|etc
+120|1765900001|-rw-r--r--|regular file|0|.profile
+0|1765900002|-rw-r--r--|regular empty file|0|a|b.txt
+7|1765900003|lrwxrwxrwx|symbolic link|1|lib64

@@ -1,0 +1,5 @@
+{
+  "containers" : { "active" : 1, "reclaimable" : 1000, "sizeInBytes" : 5000, "total" : 3 },
+  "images" : { "active" : 1, "reclaimable" : 72000000, "sizeInBytes" : 144000000, "total" : 2 },
+  "volumes" : { "active" : 1, "reclaimable" : 0, "sizeInBytes" : 20000000, "total" : 2 }
+}
