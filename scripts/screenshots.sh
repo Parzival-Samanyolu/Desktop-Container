@@ -3,35 +3,21 @@
 # Usage: scripts/screenshots.sh path/to/Containers.app output-folder
 set -euo pipefail
 APP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
-OUT="$2"
-mkdir -p "$OUT"
-BIN="$APP/Contents/MacOS/Containers"
-WINDOW_ID_TOOL="$(mktemp -d)/window-id"
-swiftc -O "$(dirname "$0")/window-id.swift" -o "$WINDOW_ID_TOOL"
-
+mkdir -p "$2"
+OUT="$(cd "$2" && pwd)"
 shot() {
   local name="$1"; shift
-  # Launch through LaunchServices so the app activates like a normal launch.
-  open -n -a "$APP" --args -demo -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO "$@"
-  local wid=""
-  for _ in $(seq 1 30); do
+  rm -f "$OUT/$name.png"
+  # The app saves its own window (no screen recording permission needed) and quits.
+  open -n -W -a "$APP" --args -demo -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO \
+    -demoSnapshot "$OUT/$name.png" "$@" &
+  local pid=$!
+  for _ in $(seq 1 40); do
     sleep 1
-    if wid="$("$WINDOW_ID_TOOL" Containers)"; then break; fi
-    wid=""
+    kill -0 "$pid" 2>/dev/null || break
   done
-  sleep 3  # let the demo data load and animations settle
-  wid="$("$WINDOW_ID_TOOL" Containers || true)"
-  if [ -n "$wid" ]; then
-    screencapture -x -o -l "$wid" "$OUT/$name.png"
-  else
-    echo "No window found for $name; capturing the screen"
-    screencapture -x "$OUT/$name.png"
-  fi
-  osascript -e 'quit app "Containers"' >/dev/null 2>&1 || true
-  sleep 2
   pkill -x Containers 2>/dev/null || true
-  sleep 1
-  echo "captured $name"
+  if [ -f "$OUT/$name.png" ]; then echo "captured $name"; else echo "FAILED $name"; cat "$OUT/$name.png.txt" 2>/dev/null || true; fi
 }
 
 shot 01-containers          -onboardingComplete YES -demoSection containers

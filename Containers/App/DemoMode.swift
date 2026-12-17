@@ -1,3 +1,4 @@
+import AppKit
 import ContainersKit
 import Foundation
 
@@ -8,12 +9,35 @@ import Foundation
 /// - `-demoOpen web` opens a container's detail page
 /// - `-demoTab logs` picks the detail tab
 /// - `-demoMissingCLI YES` shows the install screen
+/// - `-demoSnapshot /path/shot.png` saves the main window as a PNG after a few seconds, then quits
 enum DemoMode {
     static var isEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-demo") }
     static var section: String? { UserDefaults.standard.string(forKey: "demoSection") }
     static var openContainer: String? { UserDefaults.standard.string(forKey: "demoOpen") }
     static var tab: String? { UserDefaults.standard.string(forKey: "demoTab") }
     static var cliMissing: Bool { UserDefaults.standard.bool(forKey: "demoMissingCLI") }
+
+    /// Draws the main window into a PNG from inside the app, so screenshots need no
+    /// screen recording permission (CI machines don't have it).
+    @MainActor
+    static func scheduleSnapshotIfRequested() {
+        guard isEnabled, let path = UserDefaults.standard.string(forKey: "demoSnapshot") else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(6))
+            let url = URL(fileURLWithPath: path)
+            let windows = NSApp.windows.filter { $0.isVisible && $0.frame.width > 400 }
+            if let window = windows.max(by: { $0.frame.width < $1.frame.width }),
+               let view = window.contentView?.superview ?? window.contentView,
+               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+            } else {
+                let report = NSApp.windows.map { "\($0.className) visible=\($0.isVisible) frame=\($0.frame)" }
+                try? report.joined(separator: "\n").write(to: url.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+            }
+            NSApp.terminate(nil)
+        }
+    }
 }
 
 /// Answers `container` commands with canned output instead of running anything.
