@@ -3,12 +3,13 @@ import SwiftUI
 
 struct ContainerDetailView: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case overview, logs, files, inspect
+        case overview, logs, terminal, files, inspect
         var id: String { rawValue }
         var title: LocalizedStringKey {
             switch self {
             case .overview: "Overview"
             case .logs: "Logs"
+            case .terminal: "Terminal"
             case .files: "Files"
             case .inspect: "Inspect"
             }
@@ -32,14 +33,23 @@ struct ContainerDetailView: View {
                         ContainerOverview(container: container)
                     case .logs:
                         LogsView(containerID: containerID)
+                    case .terminal:
+                        if container.state.isRunning {
+                            ContainerTerminalView(containerID: containerID)
+                        } else {
+                            NotRunningView(
+                                systemImage: "terminal",
+                                message: "Start the container to open a shell in it.",
+                                containerID: containerID)
+                        }
                     case .files:
                         if container.state.isRunning {
                             FileBrowserView(source: .container(containerID))
                         } else {
-                            ContentUnavailableView(
-                                "Container Not Running",
+                            NotRunningView(
                                 systemImage: "folder",
-                                description: Text("Start the container to browse its files."))
+                                message: "Start the container to browse its files.",
+                                containerID: containerID)
                         }
                     case .inspect:
                         InspectView { try await $0.inspectContainer(containerID) }
@@ -112,6 +122,27 @@ struct ContainerDetailView: View {
             PortLinks(ports: container.ports)
         }
         .padding()
+    }
+}
+
+/// Shown in place of tabs that need a running container, with a way to start it.
+private struct NotRunningView: View {
+    var systemImage: String
+    var message: LocalizedStringKey
+    var containerID: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Container Not Running", systemImage: systemImage)
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Start Container") {
+                Task { await model.perform(String(localized: "Couldn’t Start Container")) { try await $0.start(containerID) } }
+            }
+            .disabled(!model.isEngineRunning)
+        }
     }
 }
 

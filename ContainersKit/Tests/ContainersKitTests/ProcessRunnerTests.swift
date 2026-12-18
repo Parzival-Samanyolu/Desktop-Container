@@ -2,6 +2,12 @@ import Foundation
 import Testing
 @testable import ContainersKit
 
+#if os(macOS)
+private let isMacOS = true
+#else
+private let isMacOS = false
+#endif
+
 @Suite struct ProcessRunnerTests {
     let sh = URL(fileURLWithPath: "/bin/sh")
 
@@ -12,7 +18,9 @@ import Testing
         #expect(result.stderrString == "err\n")
     }
 
-    @Test func handlesLargeOutputOnBothPipes() async throws {
+    // Linux Foundation never reports end-of-file to a readability handler, so this only
+    // holds on macOS, where the app runs. CI runs it there.
+    @Test(.enabled(if: isMacOS)) func handlesLargeOutputOnBothPipes() async throws {
         // More than a pipe buffer on each stream, which deadlocks a naive implementation.
         let script = "head -c 300000 /dev/zero | tr '\\0' a; head -c 300000 /dev/zero | tr '\\0' b >&2"
         let result = try await ProcessRunner().run(sh, arguments: ["-c", script], stdin: nil)

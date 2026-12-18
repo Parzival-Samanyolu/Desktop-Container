@@ -59,6 +59,9 @@ enum Preferences {
     static let showMenuBarIcon = "showMenuBarIcon"
     static let onboardingComplete = "onboardingComplete"
     static let showStoppedContainers = "showStoppedContainers"
+    static let checkForUpdates = "checkForUpdates"
+    static let lastUpdateCheck = "lastUpdateCheck"
+    static let skippedVersion = "skippedVersion"
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -66,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             AppModel.shared.bootstrap()
             DemoMode.scheduleSnapshotIfRequested()
+            Updater.shared.start()
         }
         // SwiftUI doesn't always present the main window at launch when the app also has a
         // menu bar extra. Open it if nothing is showing.
@@ -94,6 +98,11 @@ struct AppCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") {
+                Task { await Updater.shared.check(userInitiated: true) }
+            }
+        }
         CommandGroup(after: .newItem) {
             Button("Run Container…") { model.pendingSheet = .run(image: "") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])

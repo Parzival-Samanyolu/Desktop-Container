@@ -8,6 +8,7 @@ struct SettingsView: View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettings() }
             Tab("Engine", systemImage: "cpu") { EngineSettings() }
+            Tab("Updates", systemImage: "arrow.down.circle") { UpdateSettings() }
         }
         .frame(width: 500)
         .scenePadding()
@@ -49,6 +50,53 @@ private struct GeneralSettings: View {
             loginItemError = error.localizedDescription
             launchAtLogin = SMAppService.mainApp.status == .enabled
         }
+    }
+}
+
+private struct UpdateSettings: View {
+    @AppStorage(Preferences.checkForUpdates) private var checkForUpdates = true
+    private let updater = Updater.shared
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Check for updates automatically", isOn: $checkForUpdates)
+                LabeledContent("Version", value: updater.currentVersion)
+                LabeledContent("Last checked") {
+                    if let date = updater.lastChecked {
+                        Text(date, format: .relative(presentation: .named))
+                    } else {
+                        Text("Never")
+                    }
+                }
+                if let available = updater.available {
+                    LabeledContent("Available", value: available.version)
+                }
+                LabeledContent {
+                    HStack {
+                        if updater.phase == .checking {
+                            ProgressView().controlSize(.small)
+                        }
+                        Button("Check Now") {
+                            Task { await updater.check(userInitiated: true) }
+                        }
+                        .disabled(updater.isBusy)
+                    }
+                } label: {
+                    if let error = updater.lastError {
+                        Text(error).foregroundStyle(.red)
+                    }
+                }
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Updates come from the Containers releases on GitHub. Each download is checked against the SHA-256 published with its release before it’s installed.")
+                    Link("Releases on GitHub", destination: AppUpdateService.releasesPage)
+                }
+                .foregroundStyle(.secondary)
+                .font(.callout)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
